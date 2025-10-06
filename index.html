@@ -1,0 +1,474 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Modern QR Code Generator</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://unpkg.com/qr-code-styling@1.6.0/lib/qr-code-styling.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/canvas-confetti@1.9.2/dist/confetti.browser.min.js"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <style>
+        body {
+            font-family: 'Inter', sans-serif;
+            overflow: hidden;
+        }
+        .tab-active {
+            background-color: #4f46e5;
+            color: white;
+            box-shadow: 0 4px 6px -1px rgb(0 0 0 / 0.1), 0 2px 4px -2px rgb(0 0 0 / 0.1);
+        }
+        .tab-inactive {
+            background-color: #e0e7ff;
+            color: #4338ca;
+        }
+        #qrcode-container {
+            transition: transform 0.3s ease-in-out, box-shadow 0.3s ease-in-out;
+            width: 256px;
+            height: auto;
+        }
+        #qrcode-container canvas, #qrcode-container svg {
+            display: block;
+            margin: auto;
+            border-radius: 0.5rem;
+        }
+        .form-input {
+            transition: border-color 0.2s ease-in-out, box-shadow 0.2s ease-in-out;
+        }
+        .form-input:focus {
+            border-color: #4f46e5;
+            box-shadow: 0 0 0 3px rgba(79, 70, 229, 0.3);
+            outline: none;
+        }
+        .form-input.error {
+            border-color: #ef4444;
+            box-shadow: 0 0 0 3px rgba(239, 68, 68, 0.3);
+        }
+        input[type='color']::-webkit-color-swatch-wrapper { padding: 0; }
+        input[type='color']::-webkit-color-swatch { border: none; border-radius: 0.375rem; }
+        .congrats-hidden { opacity: 0; transform: translateY(20px); pointer-events: none; }
+        .congrats-visible { opacity: 1; transform: translateY(0); pointer-events: auto; }
+        
+        .shape-selector-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fill, minmax(40px, 1fr));
+            gap: 0.5rem;
+        }
+        .shape-btn {
+            border: 2px solid #e5e7eb; background-color: #f9fafb; border-radius: 0.5rem; padding: 0.5rem;
+            transition: all 0.2s ease-in-out; cursor: pointer;
+        }
+        .shape-btn:hover { border-color: #a5b4fc; background-color: #eef2ff; }
+        .shape-btn.selected {
+            border-color: #4f46e5; background-color: #e0e7ff; box-shadow: 0 0 0 3px rgba(79, 70, 229, 0.3);
+        }
+        .shape-btn svg { width: 100%; height: 100%; }
+        
+        .download-btn {
+            display: flex; align-items: center; justify-content: center; gap: 0.5rem; flex-grow: 1;
+            padding: 0.75rem; border-radius: 0.5rem; font-weight: 600;
+            transition: all 0.2s ease-in-out;
+            background-color: #f3f4f6; color: #1f2937;
+        }
+        .download-btn:hover { background-color: #e5e7eb; }
+        .download-btn.active { background-color: #4f46e5; color: white; }
+        
+        details > summary { list-style: none; cursor: pointer; }
+        details > summary::-webkit-details-marker { display: none; }
+    </style>
+</head>
+<body class="bg-gray-100 flex items-center justify-center min-h-screen p-4">
+
+    <main class="w-full max-w-4xl bg-white rounded-2xl shadow-xl p-6 md:p-8 grid md:grid-cols-2 gap-8 relative">
+        <div class="flex flex-col">
+            <header>
+                <h1 class="text-3xl font-bold text-gray-800">QR Code Generator</h1>
+                <p class="text-gray-500 mt-2">Create, customize, and share QR codes instantly.</p>
+            </header>
+
+            <div id="main-tabs" class="mt-8 flex bg-indigo-100 rounded-lg p-1">
+                <button id="tab-create" class="flex-1 py-2 px-4 rounded-md text-sm font-semibold transition-all duration-300 tab-active">
+                    1. Create
+                </button>
+                <button id="tab-customize" class="flex-1 py-2 px-4 rounded-md text-sm font-semibold transition-all duration-300 tab-inactive" disabled>
+                    2. Customize & Finish
+                </button>
+            </div>
+
+            <div id="create-panel" class="mt-6 flex-grow">
+                 <div class="flex bg-gray-100 rounded-lg p-1">
+                    <button id="tab-facebook" class="flex-1 py-2 px-4 rounded-md text-xs font-semibold transition-all duration-300 tab-active">
+                        Link of Platform
+                    </button>
+                    <button id="tab-contact" class="flex-1 py-2 px-4 rounded-md text-xs font-semibold transition-all duration-300 tab-inactive">
+                        Contact Card
+                    </button>
+                </div>
+                <div class="mt-4">
+                    <div id="form-facebook">
+                        <label for="fb-url" class="block text-sm font-medium text-gray-700 mb-2">Link Platform URL</label>
+                        <input type="url" id="fb-url" placeholder="wwww.link.com/" class="w-full p-3 border border-gray-300 rounded-lg form-input">
+                        <p id="fb-url-error" class="text-red-600 text-xs mt-1 h-4"></p>
+                        <button id="generate-fb" class="w-full bg-indigo-600 text-white font-bold py-3 px-4 rounded-lg mt-2 hover:bg-indigo-700 transition-colors">
+                            Generate & Customize
+                        </button>
+                    </div>
+                    <div id="form-contact" class="hidden">
+                        <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                            <div>
+                                <label for="contact-name" class="block text-sm font-medium text-gray-700 mb-2">Full Name</label>
+                                <input type="text" id="contact-name" placeholder="John Doe" class="w-full p-3 border border-gray-300 rounded-lg form-input">
+                            </div>
+                            <div>
+                                <label for="contact-phone" class="block text-sm font-medium text-gray-700 mb-2">Phone Number</label>
+                                <input type="tel" id="contact-phone" placeholder="+1234567890" class="w-full p-3 border border-gray-300 rounded-lg form-input">
+                            </div>
+                            <div class="sm:col-span-2">
+                                <label for="contact-email" class="block text-sm font-medium text-gray-700 mb-2">Email Address</label>
+                                <input type="email" id="contact-email" placeholder="john.doe@example.com" class="w-full p-3 border border-gray-300 rounded-lg form-input">
+                            </div>
+                        </div>
+                         <p id="contact-error" class="text-red-600 text-xs mt-1 h-4"></p>
+                        <button id="generate-contact" class="w-full bg-indigo-600 text-white font-bold py-3 px-4 rounded-lg mt-2 hover:bg-indigo-700 transition-colors">
+                            Generate & Customize
+                        </button>
+                    </div>
+                </div>
+            </div>
+            
+            <div id="customize-panel" class="hidden mt-6 flex-grow overflow-y-auto pr-2" style="max-height: 55vh;">
+                 <div class="space-y-4">
+                    <details class="bg-gray-50 rounded-lg p-4" open>
+                        <summary class="font-semibold text-gray-800">Colors</summary>
+                        <div class="grid grid-cols-2 gap-4 mt-4">
+                             <div>
+                                <label for="color-dark" class="block text-sm font-medium text-gray-700 mb-2">QR Code</label>
+                                <input type="color" id="color-dark" value="#000000" class="w-full h-10 p-1 border border-gray-300 rounded-lg cursor-pointer">
+                             </div>
+                              <div>
+                                <label for="color-light" class="block text-sm font-medium text-gray-700 mb-2">Background</label>
+                                <input type="color" id="color-light" value="#ffffff" class="w-full h-10 p-1 border border-gray-300 rounded-lg cursor-pointer">
+                             </div>
+                        </div>
+                    </details>
+                     
+                    <details class="bg-gray-50 rounded-lg p-4">
+                        <summary class="font-semibold text-gray-800">Design Customization</summary>
+                        <div class="space-y-4 mt-4">
+                            <div>
+                                <h3 class="text-sm font-medium text-gray-700 mb-2">Body Shape</h3>
+                                <div id="body-shape-selector" class="shape-selector-grid">
+                                    <button class="shape-btn selected" data-shape="square" title="Square"><svg viewBox="0 0 24 24"><path fill="currentColor" d="M3 3h18v18H3z"/></svg></button>
+                                    <button class="shape-btn" data-shape="dots" title="Dots"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8" fill="currentColor"/></svg></button>
+                                    <button class="shape-btn" data-shape="rounded" title="Rounded"><svg viewBox="0 0 24 24"><path fill="currentColor" d="M10 3a7 7 0 00-7 7v4a7 7 0 007 7h4a7 7 0 007-7v-4a7 7 0 00-7-7z"/></svg></button>
+                                    <button class="shape-btn" data-shape="extra-rounded" title="Extra Rounded"><svg viewBox="0 0 24 24"><path d="M12 5C8.13 5 5 8.13 5 12s3.13 7 7 7 7-3.13 7-7-3.13-7-7-7z" fill="currentColor"/></svg></button>
+                                </div>
+                            </div>
+                            <div>
+                                <h3 class="text-sm font-medium text-gray-700 mb-2">Eye Frame Shape</h3>
+                                <div id="eye-frame-shape-selector" class="shape-selector-grid">
+                                     <button class="shape-btn selected" data-shape="square"><svg viewBox="0 0 24 24"><path fill-rule="evenodd" clip-rule="evenodd" d="M0 0h24v24H0V0zm4 4v16h16V4H4z" fill="currentColor"/></svg></button>
+                                     <button class="shape-btn" data-shape="rounded"><svg viewBox="0 0 24 24"><path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm0 18c-4.41 0-8-3.59-8-8s3.59-8 8-8 8 3.59 8 8-3.59 8-8 8z" fill="currentColor"/><path d="M0 0h24v24H0z" fill="none"/></svg></button>
+                                </div>
+                            </div>
+                            <div>
+                                <h3 class="text-sm font-medium text-gray-700 mb-2">Eye Ball Shape</h3>
+                                <div id="eye-ball-shape-selector" class="shape-selector-grid">
+                                    <button class="shape-btn selected" data-shape="square" title="Square"><svg viewBox="0 0 24 24"><path fill="currentColor" d="M7 7h10v10H7z"/></svg></button>
+                                    <button class="shape-btn" data-shape="dots" title="Dots"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="5" fill="currentColor"/></svg></button>
+                                </div>
+                            </div>
+                        </div>
+                    </details>
+                    
+                    <details class="bg-gray-50 rounded-lg p-4">
+                        <summary class="font-semibold text-gray-800">Center Space (for Logo)</summary>
+                        <div class="mt-4">
+                            <label for="center-space-size" class="block text-sm font-medium text-gray-700 mb-2">Empty Space Size</label>
+                            <select id="center-space-size" class="w-full p-3 border border-gray-300 rounded-lg form-input">
+                                <option value="0" selected>None (Solid QR Code)</option>
+                                <option value="0.3">Small (30%)</option>
+                                <option value="0.4">Medium (40% - Recommended)</option>
+                                <option value="0.5">Large (50%)</option>
+                            </select>
+                            <p class="text-xs text-gray-500 mt-2">Creates a blank square in the center. Ensure "Error Correction" is set to High for best results.</p>
+                        </div>
+                    </details>
+
+                    <details class="bg-gray-50 rounded-lg p-4">
+                        <summary class="font-semibold text-gray-800">Advanced</summary>
+                        <div class="mt-4">
+                            <label for="error-level" class="block text-sm font-medium text-gray-700 mb-2">Error Correction</label>
+                            <select id="error-level" class="w-full p-3 border border-gray-300 rounded-lg form-input">
+                                <option value="L">Low (7%)</option>
+                                <option value="M">Medium (15%)</option>
+                                <option value="Q">Quartile (25%)</option>
+                                <option value="H" selected>High (30%) - Best for logos</option>
+                            </select>
+                        </div>
+                    </details>
+
+                     <div id="download-section" class="opacity-0 invisible transition-opacity duration-300">
+                        <h3 class="text-lg font-semibold text-gray-800 mb-2">Output Size & Format</h3>
+                         <select id="output-size" class="w-full p-3 border border-gray-300 rounded-lg form-input mb-4">
+                            <option value="512" selected>Medium (512px)</option>
+                            <option value="1024">Large (1024px)</option>
+                            <option value="2048">Extra Large (2048px)</option>
+                        </select>
+                        <div id="download-buttons-container" class="flex gap-2">
+                            <button data-format="png" class="download-btn active">PNG</button>
+                            <button data-format="jpeg" class="download-btn">JPEG</button>
+                            <button data-format="svg" class="download-btn">SVG</button>
+                        </div>
+                     </div>
+                 </div>
+                 <button id="finish-btn" class="w-full bg-emerald-500 text-white font-bold py-3 px-4 rounded-lg mt-8 hover:bg-emerald-600 transition-colors">
+                    Finish & Celebrate!
+                 </button>
+            </div>
+        </div>
+
+        <div class="bg-gray-50 rounded-xl flex flex-col items-center justify-center p-6 md:p-8">
+             <div id="qrcode-container" class="bg-white p-4 rounded-lg shadow-inner relative">
+                <div id="placeholder" class="text-center text-gray-400 flex flex-col items-center justify-center h-full w-full max-w-[256px] aspect-square">
+                    <svg class="w-16 h-16 mb-4" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" d="M3.75 4.875c0-1.036.84-1.875 1.875-1.875h4.5c1.036 0 1.875.84 1.875 1.875v4.5c0 1.036-.84 1.875-1.875 1.875h-4.5A1.875 1.875 0 0 1 3.75 9.375v-4.5ZM3.75 14.625c0-1.036.84-1.875 1.875-1.875h4.5c1.036 0 1.875.84 1.875 1.875v4.5c0 1.036-.84 1.875-1.875 1.875h-4.5a1.875 1.875 0 0 1-1.875-1.875v-4.5ZM13.5 4.875c0-1.036.84-1.875 1.875-1.875h4.5c1.036 0 1.875.84 1.875 1.875v4.5c0 1.036-.84 1.875-1.875 1.875h-4.5A1.875 1.875 0 0 1 13.5 9.375v-4.5Z" /><path stroke-linecap="round" stroke-linejoin="round" d="M6.75 6.75h.75v.75h-.75v-.75ZM6.75 16.5h.75v.75h-.75v-.75ZM16.5 6.75h.75v.75h-.75v-.75ZM13.5 14.625v4.5a1.875 1.875 0 0 0 1.875 1.875h4.5a1.875 1.875 0 0 0 1.875-1.875v-4.5a1.875 1.875 0 0 0-1.875-1.875h-4.5a1.875 1.875 0 0 0-1.875 1.875ZM16.5 16.5h.75v.75h-.75v-.75Z" /></svg>
+                    <p>Your QR code will appear here</p>
+                </div>
+                 <div id="congrats-message" class="absolute inset-0 bg-black bg-opacity-50 flex items-center justify-center text-white text-2xl font-bold rounded-lg transition-all duration-300 congrats-hidden">
+                    Congratulations!
+                </div>
+             </div>
+        </div>
+    </main>
+
+    <script>
+        document.addEventListener('DOMContentLoaded', () => {
+            const getEl = (id) => document.getElementById(id);
+
+            let qrCode;
+            let selectedDownloadFormat = 'png';
+            let currentQrData = '';
+            const PREVIEW_SIZE = 256;
+            // Define a predictable margin for the quiet zone. This will be scaled with the QR code size.
+            const QUIET_ZONE_MARGIN = 10; 
+
+            const qrContainer = getEl('qrcode-container');
+            const placeholder = getEl('placeholder');
+            const downloadSection = getEl('download-section');
+            const downloadButtonsContainer = getEl('download-buttons-container');
+            const finishBtn = getEl('finish-btn');
+            const congratsMessage = getEl('congrats-message');
+
+            const getOptions = (size) => {
+                const bodyShape = document.querySelector('#body-shape-selector .selected').dataset.shape;
+                const eyeFrameShape = document.querySelector('#eye-frame-shape-selector .selected').dataset.shape;
+                const eyeBallShape = document.querySelector('#eye-ball-shape-selector .selected').dataset.shape;
+                const cornerTypeMap = { 'square': 'square', 'rounded': 'extra-rounded' };
+                const centerSpaceSize = parseFloat(getEl('center-space-size').value);
+                // Scale the margin based on the output size to keep it consistent.
+                const scaledMargin = Math.round(QUIET_ZONE_MARGIN * (size / PREVIEW_SIZE));
+
+                return {
+                    width: size, height: size, margin: scaledMargin,
+                    // Use a transparent pixel as a placeholder for the center space
+                    image: 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=',
+                    dotsOptions: { color: getEl('color-dark').value, type: bodyShape },
+                    backgroundOptions: { color: getEl('color-light').value },
+                    cornersSquareOptions: { type: cornerTypeMap[eyeFrameShape] || 'square', color: getEl('color-dark').value },
+                    cornersDotOptions: { type: eyeBallShape, color: getEl('color-dark').value },
+                    imageOptions: {
+                        hideBackgroundDots: true,
+                        // The size of the empty space is a percentage of the code
+                        imageSize: centerSpaceSize,
+                        // Add a small margin to the image to prevent it from touching the dots
+                        margin: 4 
+                    },
+                    qrOptions: { errorCorrectionLevel: getEl('error-level').value },
+                };
+            };
+            
+            const redrawPreview = () => {
+                if (!qrCode) return;
+                try {
+                    const options = getOptions(PREVIEW_SIZE);
+                    // For the preview, only show the center space if it's selected.
+                    if (parseFloat(getEl('center-space-size').value) === 0) {
+                        delete options.image;
+                        delete options.imageOptions;
+                    }
+                    qrContainer.innerHTML = ''; 
+                    qrCode.update(options);
+                    qrCode.append(qrContainer);
+                } catch (error) {
+                    console.error("Failed to redraw QR Code:", error);
+                    qrContainer.innerHTML = `<div class="text-red-500 p-4 text-center">Could not update preview. Please try a different setting.</div>`;
+                }
+            };
+            
+            const setupTabs = () => {
+                const mainTabs = { create: getEl('tab-create'), customize: getEl('tab-customize') };
+                const contentTabs = { facebook: getEl('tab-facebook'), contact: getEl('tab-contact') };
+                const panels = { create: getEl('create-panel'), customize: getEl('customize-panel'), facebook: getEl('form-facebook'), contact: getEl('form-contact') };
+                
+                mainTabs.create.addEventListener('click', () => {
+                    mainTabs.customize.classList.replace('tab-active', 'tab-inactive');
+                    mainTabs.create.classList.replace('tab-inactive', 'tab-active');
+                    panels.customize.classList.add('hidden');
+                    panels.create.classList.remove('hidden');
+                    congratsMessage.classList.replace('congrats-visible', 'congrats-hidden');
+                });
+                
+                const goToCustomizeTab = () => {
+                    mainTabs.create.classList.replace('tab-active', 'tab-inactive');
+                    mainTabs.customize.classList.replace('tab-inactive', 'tab-active');
+                    mainTabs.customize.disabled = false;
+                    panels.create.classList.add('hidden');
+                    panels.customize.classList.remove('hidden');
+                };
+
+                Object.keys(contentTabs).forEach(key => {
+                    contentTabs[key].addEventListener('click', () => {
+                        Object.keys(contentTabs).forEach(otherKey => {
+                            contentTabs[otherKey].classList.toggle('tab-active', key === otherKey);
+                            contentTabs[otherKey].classList.toggle('tab-inactive', key !== otherKey);
+                            panels[otherKey].classList.toggle('hidden', key !== otherKey);
+                        });
+                    });
+                });
+                return goToCustomizeTab;
+            };
+            const goToCustomizeTab = setupTabs();
+
+            const handleGeneration = (value) => {
+                if (!value) return;
+                currentQrData = value;
+                placeholder.style.display = 'none';
+                if (!qrCode) {
+                    qrCode = new QRCodeStyling({ ...getOptions(PREVIEW_SIZE), data: value });
+                } else {
+                    qrCode.update({ ...getOptions(PREVIEW_SIZE), data: value });
+                }
+                redrawPreview();
+                downloadSection.classList.remove('opacity-0', 'invisible');
+                goToCustomizeTab();
+            };
+
+            const validateAndGenerate = (type) => {
+                if (type === 'fb') {
+                    const urlInput = getEl('fb-url');
+                    const errorEl = getEl('fb-url-error');
+                    urlInput.classList.remove('error');
+                    errorEl.textContent = '';
+                    if (!urlInput.value.trim()) {
+                        urlInput.classList.add('error');
+                        errorEl.textContent = 'Please enter a URL.';
+                        return;
+                    }
+                    handleGeneration(urlInput.value.trim());
+                } else if (type === 'contact') {
+                    const name = getEl('contact-name').value, phone = getEl('contact-phone').value, email = getEl('contact-email').value;
+                    const errorEl = getEl('contact-error');
+                    errorEl.textContent = '';
+                    if (!name && !phone && !email) {
+                        errorEl.textContent = 'Please fill at least one field.';
+                        return;
+                    }
+                    handleGeneration(`BEGIN:VCARD\nVERSION:3.0\nFN:${name}\nTEL:${phone}\nEMAIL:${email}\nEND:VCARD`);
+                }
+            };
+            getEl('generate-fb').addEventListener('click', () => validateAndGenerate('fb'));
+            getEl('generate-contact').addEventListener('click', () => validateAndGenerate('contact'));
+
+            document.querySelectorAll('#customize-panel input, #customize-panel select').forEach(el => el.addEventListener('input', redrawPreview));
+            
+            function setupShapeSelector(selectorId) {
+                const selector = getEl(selectorId);
+                selector.addEventListener('click', (e) => {
+                    const button = e.target.closest('.shape-btn');
+                    if (!button) return;
+                    selector.querySelector('.selected').classList.remove('selected');
+                    button.classList.add('selected');
+                    redrawPreview();
+                });
+            }
+            ['body-shape-selector', 'eye-frame-shape-selector', 'eye-ball-shape-selector'].forEach(setupShapeSelector);
+
+            const setSelectedDownloadFormat = (format) => {
+                selectedDownloadFormat = format;
+                downloadButtonsContainer.querySelectorAll('.download-btn').forEach(btn => btn.classList.remove('active'));
+                downloadButtonsContainer.querySelector(`[data-format="${format}"]`).classList.add('active');
+            };
+            downloadButtonsContainer.addEventListener('click', (e) => {
+                const button = e.target.closest('.download-btn');
+                if (button) setSelectedDownloadFormat(button.dataset.format);
+            });
+
+            const handleDownload = async () => {
+                if (!qrCode || !currentQrData) return;
+                const finalSize = parseInt(getEl('output-size').value, 10);
+                
+                // For all formats, use the same options to ensure consistency.
+                const downloadOptions = getOptions(finalSize);
+                const centerSpaceSize = parseFloat(getEl('center-space-size').value);
+
+                // If no center space is needed, remove the image options entirely.
+                if (centerSpaceSize === 0) {
+                    delete downloadOptions.image;
+                    delete downloadOptions.imageOptions;
+                }
+                
+                const downloadQrCode = new QRCodeStyling({ ...downloadOptions, data: currentQrData });
+
+                if (selectedDownloadFormat === 'svg') {
+                    const blob = await downloadQrCode.getRawData('svg');
+                    let svgString = await (new Response(blob)).text();
+                    
+                    // This clever regex replaces the complex clip-path with a simple, editable white rectangle.
+                    // It finds the clip-path definition and uses its dimensions to draw the rect.
+                    const clipPathRegex = /<clipPath id="[^"]+"><rect x="([^"]+)" y="([^"]+)" width="([^"]+)" height="([^"]+)"><\/rect><\/clipPath>/;
+                    const match = svgString.match(clipPathRegex);
+
+                    if (match) {
+                        const [, x, y, width, height] = match;
+                        const bgColor = getEl('color-light').value;
+                        const rectString = `<rect x="${x}" y="${y}" width="${width}" height="${height}" fill="${bgColor}" />`;
+                        
+                        // Remove the clip-path definition and attribute
+                        svgString = svgString.replace(/<defs>[\s\S]*?<\/defs>/, '');
+                        svgString = svgString.replace(/clip-path="[^"]*"/, '');
+                        // Add our clean rectangle
+                        svgString = svgString.replace('</svg>', `${rectString}</svg>`);
+                    }
+
+                    const newBlob = new Blob([svgString], { type: 'image/svg+xml' });
+                    const a = document.createElement("a");
+                    a.href = URL.createObjectURL(newBlob);
+                    a.download = `qrcode-illustrator-friendly-${finalSize}px.svg`;
+                    a.click();
+                    URL.revokeObjectURL(a.href);
+
+                } else {
+                    const blob = await downloadQrCode.getRawData(selectedDownloadFormat);
+                    const a = document.createElement("a");
+                    a.href = URL.createObjectURL(blob);
+                    a.download = `qrcode-${finalSize}px.${selectedDownloadFormat}`;
+                    a.click();
+                    URL.revokeObjectURL(a.href);
+                }
+            };
+            
+            finishBtn.addEventListener('click', () => {
+                congratsMessage.classList.replace('congrats-hidden', 'congrats-visible');
+                handleDownload();
+                const end = Date.now() + 2 * 1000;
+                (function frame() {
+                    confetti({ particleCount: 2, angle: 60, spread: 55, origin: { x: 0 }, colors: ['#a78bfa', '#ffffff'] });
+                    confetti({ particleCount: 2, angle: 120, spread: 55, origin: { x: 1 }, colors: ['#a78bfa', '#ffffff'] });
+                    if (Date.now() < end) requestAnimationFrame(frame);
+                }());
+            });
+        });
+    </script>
+</body>
+</html>
+
